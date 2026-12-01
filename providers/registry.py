@@ -7,9 +7,12 @@ fallback (its slugs predate this interface and carry no prefix).
 """
 from __future__ import annotations
 
+import madara as madara_site
+
 from .asura import AsuraProvider
 from .base import ComicSourceProvider
 from .comick import ComickProvider
+from .madara import MadaraProvider
 from .mangadex import MangaDexProvider
 from .mgeko import MgekoProvider
 
@@ -17,11 +20,13 @@ _PROVIDERS: list[ComicSourceProvider] = [
     MgekoProvider(),
     MangaDexProvider(),
     ComickProvider(),
+    *(MadaraProvider(site) for site in madara_site.SITES),  # private sources (vault)
     AsuraProvider(),  # fallback: must stay last
 ]
 _BY_NAME = {p.name: p for p in _PROVIDERS}
 
 ENABLED_FOR_SEARCH = ("asura", "mgeko", "mangadex")  # comick excluded: unverified, see comick.py
+PRIVATE_SOURCES = tuple(madara_site.SITES)  # searched only from the vault's add dialog
 
 
 def list_providers() -> list[ComicSourceProvider]:

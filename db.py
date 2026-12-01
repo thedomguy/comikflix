@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+import madara
+
 HERE = Path(__file__).resolve().parent
 DEFAULT_DB = HERE / "data" / "comikflix.db"
 
@@ -615,6 +617,7 @@ def upsert_series(row: dict) -> None:
 
 _SOURCE_PREFIXES = (
     ("mgeko-", "mgeko"), ("mangadex-", "mangadex"), ("comick-", "comick"), ("custom-", "custom"),
+    *((f"{site}-", site) for site in madara.SITES),  # private sources
 )
 
 
