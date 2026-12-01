@@ -25,7 +25,7 @@ export interface ReleaseForecast {
   next_expected: string; // YYYY-MM-DD (server's local day)
 }
 
-export type SeriesSource = "asura" | "mgeko" | "mangadex" | "custom";
+export type SeriesSource = "asura" | "mgeko" | "mangadex" | "custom" | "manhwaclub";
 
 export interface Series {
   slug: string;

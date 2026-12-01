@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { startIngest, watchJob, searchFederated, type FederatedCluster } from "../../lib/ingest";
+import { chapterFromUrl, startIngest, watchJob, searchFederated, type FederatedCluster } from "../../lib/ingest";
 
 /** "Add a comic": either paste a slug/URL, or search every enabled provider by title and pick
  *  one. Both end the same way: start_chapter + import, with progress in the floating window
- *  ("Run in background" hands it to History). */
-export function AddComicModal({ onClose }: { onClose: () => void }) {
+ *  ("Run in background" hands it to History).
+ *
+ *  `vault`: the Private page's version — imports go into the vault, and search asks the
+ *  private sources (ManhwaClub, …) instead of the public ones. */
+export function AddComicModal({ onClose, vault = false }: { onClose: () => void; vault?: boolean }) {
   const [tab, setTab] = useState<"url" | "search">("url");
 
   useEffect(() => {
@@ -24,7 +27,7 @@ export function AddComicModal({ onClose }: { onClose: () => void }) {
         <button className="close" onClick={onClose} aria-label="Close">
           ✕
         </button>
-        <h2 id="ing-title">Add a comic</h2>
+        <h2 id="ing-title">{vault ? "Add to Private" : "Add a comic"}</h2>
         <div className="tabs" role="tablist">
           <button role="tab" aria-selected={tab === "url"} className={tab === "url" ? "active" : ""} onClick={() => setTab("url")}>
             Paste a link
@@ -33,16 +36,18 @@ export function AddComicModal({ onClose }: { onClose: () => void }) {
             Search
           </button>
         </div>
-        {tab === "url" ? <UrlForm onClose={onClose} /> : <SearchForm onClose={onClose} />}
+        {tab === "url" ? <UrlForm onClose={onClose} vault={vault} /> : <SearchForm onClose={onClose} vault={vault} />}
       </div>
     </div>
   );
 }
 
-function UrlForm({ onClose }: { onClose: () => void }) {
+function UrlForm({ onClose, vault }: { onClose: () => void; vault: boolean }) {
   const [series, setSeries] = useState("");
-  // Prefilled: only changed when earlier chapters were already read elsewhere.
+  // Prefilled: only changed when earlier chapters were already read elsewhere, or taken from a
+  // pasted chapter link (…/chapter-76/ starts at 76) until the user types their own.
   const [start, setStart] = useState("1");
+  const [startTouched, setStartTouched] = useState(false);
   const [upto, setUpto] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,7 +63,7 @@ function UrlForm({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setErr("");
     try {
-      const job = await startIngest({ series: s, start_chapter: first, latest: last });
+      const job = await startIngest({ series: s, start_chapter: first, latest: last, private: vault });
       watchJob(job.id, "import");
       onClose();
     } catch (e2) {
@@ -69,21 +74,34 @@ function UrlForm({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <p className="hint">
-        Reads the series info and indexes chapter page URLs from the start chapter onward (optionally up to a latest
-        chapter). Works with Asura Scans, mgeko.cc and MangaDex links. Chapters you already have are skipped.
-      </p>
+      {vault ? (
+        <p className="hint">
+          Paste a series or chapter link from ManhwaClub (or any supported site). A chapter link starts from that
+          chapter. The comic goes into Private only and stays off Home, Library and Search.
+        </p>
+      ) : (
+        <p className="hint">
+          Reads the series info and indexes chapter page URLs from the start chapter onward (optionally up to a latest
+          chapter). Works with Asura Scans, mgeko.cc and MangaDex links. Chapters you already have are skipped.
+        </p>
+      )}
       <form onSubmit={submit} noValidate>
         <div className="full">
           <label htmlFor="ing-series">Series slug or URL</label>
           <input
             id="ing-series"
-            placeholder="asurascans.com, mgeko.cc or mangadex.org series URL, or a slug"
+            placeholder={
+              vault ? "e.g. https://manhwaclub.net/manga/<name>/chapter-76/" : "asurascans.com, mgeko.cc or mangadex.org series URL, or a slug"
+            }
             autoComplete="off"
             spellCheck={false}
             autoFocus
             value={series}
-            onChange={(e) => setSeries(e.target.value)}
+            onChange={(e) => {
+              setSeries(e.target.value);
+              const ch = chapterFromUrl(e.target.value);
+              if (!startTouched) setStart(ch ? String(parseInt(ch, 10)) : "1");
+            }}
           />
         </div>
         <div>
@@ -96,7 +114,10 @@ function UrlForm({ onClose }: { onClose: () => void }) {
             step={1}
             placeholder="1"
             value={start}
-            onChange={(e) => setStart(e.target.value)}
+            onChange={(e) => {
+              setStart(e.target.value);
+              setStartTouched(true);
+            }}
           />
         </div>
         <div>
@@ -124,7 +145,7 @@ function UrlForm({ onClose }: { onClose: () => void }) {
 
 /** Search every enabled provider by title, see clustered results with provider coverage, and
  *  import straight from whichever candidate the user picks. */
-function SearchForm({ onClose }: { onClose: () => void }) {
+function SearchForm({ onClose, vault }: { onClose: () => void; vault: boolean }) {
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -139,7 +160,7 @@ function SearchForm({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setErr("");
     try {
-      const result = await searchFederated(q);
+      const result = await searchFederated(q, vault ? "private" : undefined);
       setClusters(result.results);
       if (!result.results.length) setErr(`No provider returned a match for "${q}".`);
     } catch (e2) {
@@ -156,7 +177,7 @@ function SearchForm({ onClose }: { onClose: () => void }) {
     setImporting(series);
     setErr("");
     try {
-      const job = await startIngest({ series, start_chapter: first });
+      const job = await startIngest({ series, start_chapter: first, private: vault });
       watchJob(job.id, "import");
       onClose();
     } catch (e2) {
@@ -167,7 +188,11 @@ function SearchForm({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <p className="hint">Searches Asura Scans, mgeko.cc and MangaDex at once, grouping matches by title (including alternate/Korean titles) so you can pick which source to read from.</p>
+      <p className="hint">
+        {vault
+          ? "Searches the private sources (ManhwaClub) by title. Whatever you import goes into Private only."
+          : "Searches Asura Scans, mgeko.cc and MangaDex at once, grouping matches by title (including alternate/Korean titles) so you can pick which source to read from."}
+      </p>
       <form onSubmit={submit} noValidate>
         <div className="full">
           <label htmlFor="ing-query">Title</label>

@@ -3,6 +3,11 @@
 .lib-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
 .lib-head h1 { margin: 0; font-size: 28px; }
 .lib-count { color: var(--muted); }
+.lib-add {
+  margin-left: auto; align-self: center; min-height: 36px; padding: 0 14px; border-radius: 8px; background: var(--card);
+  color: var(--fg); border: 1px solid #333; font-weight: 600; cursor: pointer;
+}
+.lib-add:hover { border-color: #555; }
 
 .lib-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
 .lib-q {

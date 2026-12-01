@@ -58,15 +58,25 @@ export interface FederatedSearchResult {
   results: FederatedCluster[];
 }
 
-/** GET /api/search/federated: every enabled provider, clustered by title/alt-title match. */
-export async function searchFederated(query: string): Promise<FederatedSearchResult> {
-  return api<FederatedSearchResult>(`/api/search/federated?q=${encodeURIComponent(query)}`);
+/** GET /api/search/federated: every enabled provider, clustered by title/alt-title match.
+ *  `providers: "private"` searches the private sources (the vault's add dialog) instead. */
+export async function searchFederated(query: string, providers?: string): Promise<FederatedSearchResult> {
+  const only = providers ? `&providers=${encodeURIComponent(providers)}` : "";
+  return api<FederatedSearchResult>(`/api/search/federated?q=${encodeURIComponent(query)}${only}`);
+}
+
+/** The chapter a pasted chapter link points at (…/chapter-76/ -> "76"), to prefill the start. */
+export function chapterFromUrl(value: string): string | null {
+  const m = /\/chapter[-_]?(\d+)(?:[-.](\d+))?\/?(?:[?#]|$)/i.exec(value.trim());
+  return m ? m[1] + (m[2] ? `.${m[2]}` : "") : null;
 }
 
 export async function startIngest(opts: {
   series: string;
   start_chapter: number | string;
   latest?: number | null;
+  /** Put the series in the private vault (More → Private). */
+  private?: boolean;
 }): Promise<IngestJob> {
   const job = await api<IngestJob>("/api/ingest", {
     method: "POST",
@@ -74,6 +84,7 @@ export async function startIngest(opts: {
       series: opts.series,
       start_chapter: Number(opts.start_chapter),
       ...(opts.latest != null ? { latest: Number(opts.latest) } : {}),
+      ...(opts.private ? { private: true } : {}),
     },
   });
   poll();

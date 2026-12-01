@@ -23,6 +23,7 @@ const SITE_NAMES: Record<SeriesSource, string> = {
   mgeko: "mgeko",
   mangadex: "MangaDex",
   custom: "Custom gallery",
+  manhwaclub: "ManhwaClub",
 };
 
 /** The site a series' chapters come from, for display. */
