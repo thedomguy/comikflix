@@ -815,7 +815,8 @@ class Handler(SimpleHTTPRequestHandler):
             source, tags = self.ingest_source(data)
             try:
                 job = INGEST.start(
-                    str(data.get("series", "")), latest=latest, start_chapter=start_chapter, source=source, tags=tags
+                    str(data.get("series", "")), latest=latest, start_chapter=start_chapter, source=source, tags=tags,
+                    private=data.get("private") is True,  # added from the vault (More → Private)
                 )
             except ValueError as e:
                 return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)

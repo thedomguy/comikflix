@@ -38,6 +38,7 @@ import db
 import db_ingest
 import download
 import imgsize
+import madara
 import mangadex
 import mgeko
 import optimize_images
@@ -63,8 +64,11 @@ CHAPTER_LINK_RE = re.compile(r'href="/comics/[^"/]+/chapter/([0-9]+(?:\.[0-9]+)?
 
 
 def parse_slug(value: str) -> str:
-    """Accept a bare slug or any asurascans.com/comics/<slug>[/...] URL (or an mgeko/MangaDex one)."""
+    """Accept a bare slug or any asurascans.com/comics/<slug>[/...] URL (or an mgeko/MangaDex/
+    private-source one)."""
     value = value.strip()
+    if madara.is_madara(value):
+        return madara.parse_slug(value)
     if mgeko.is_mgeko(value):
         return mgeko.parse_slug(value)
     if mangadex.is_mangadex(value):
@@ -121,6 +125,8 @@ def fetch_series_info(slug: str) -> dict:
 
     Asura sometimes changes a series' id suffix and redirects the old URL; the slug we end up
     on is the real one (info["slug"]), and info["moved_from"] names the old one."""
+    if madara.is_madara(slug):
+        return madara.fetch_series_info(slug)
     if mgeko.is_mgeko(slug):
         return mgeko.fetch_series_info(slug)
     if mangadex.is_mangadex(slug):
@@ -209,8 +215,8 @@ def _upload_cover(client: r2.R2Client, slug: str, cover_url: str) -> tuple[str, 
 
 def _chapter_source_url(slug: str, chapter: str) -> str:
     """Asura chapter URLs follow a pattern; mgeko/MangaDex ones are kept from their chapter list
-    (mgeko: the reader URL; MangaDex: the chapter UUID)."""
-    if mgeko.is_mgeko(slug) or mangadex.is_mangadex(slug):
+    (mgeko/private sources: the reader URL; MangaDex: the chapter UUID)."""
+    if mgeko.is_mgeko(slug) or mangadex.is_mangadex(slug) or madara.is_madara(slug):
         row = db.get_conn().execute(
             "SELECT source_url FROM chapters WHERE series_slug=? AND chapter_id=?", (slug, str(chapter))
         ).fetchone()
@@ -223,6 +229,8 @@ def _chapter_source_url(slug: str, chapter: str) -> str:
 def _extract_pages(slug: str, url: str, timeout: float = 30.0) -> list[dict]:
     if mangadex.is_mangadex(slug):
         pages = mangadex.extract_pages(url)
+    elif madara.is_madara(slug):
+        pages = madara.fetch_chapter_pages(url, timeout=timeout)
     else:
         page = asura.fetch_html(url, timeout=timeout)
         pages = mgeko.extract_pages(page) if mgeko.is_mgeko(slug) else asura.extract_pages(page)
@@ -589,8 +597,11 @@ class IngestManager:
         tags: list[str] | None = None,
         *,
         info: dict | None = None,
+        private: bool = False,
     ) -> dict:
         """source: who asked ("app", "jarvis:chatgpt", ...); tags are kept with the job's history.
+        private: put the series in the private vault (series from a private source go there
+        anyway the first time they're added).
 
         Pass `info` (from fetch_series_info / sync_series_metadata) to skip a second series-page
         fetch — used by auto-check after it already refreshed metadata.
@@ -628,6 +639,7 @@ class IngestManager:
                 "source": source,
                 "tags": tags or [],
                 "prefetched": info,
+                "private": bool(private),
             }
             self._jobs[job["id"]] = job
             self._cancels[job["id"]] = threading.Event()
@@ -760,6 +772,7 @@ class IngestManager:
         slug = job["slug"]
         info = job.pop("prefetched", None)
 
+        is_new = not db.series_exists(slug)
         if info is not None:
             self._log(job, "info", f"Using prefetched series info for {slug}")
         else:
@@ -772,6 +785,11 @@ class IngestManager:
                 with self._lock:
                     job.update(state="error", error=_error_text(e), finished=time.time(), stage="Failed")
                 return
+        # Only on the first add for a private source, so moving one out of the vault sticks
+        # through later update checks.
+        if job.get("private") or (is_new and madara.is_madara(slug)):
+            db.patch_series(info["slug"], {"private": True})
+            self._log(job, "info", "Kept in the private vault")
 
         if info["slug"] != slug:
             self._log(job, "info", f"Asura moved this series to {info['slug']}; library updated to match")
