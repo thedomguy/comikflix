@@ -26,7 +26,13 @@ _PROVIDERS: list[ComicSourceProvider] = [
 _BY_NAME = {p.name: p for p in _PROVIDERS}
 
 ENABLED_FOR_SEARCH = ("asura", "mgeko", "mangadex")  # comick excluded: unverified, see comick.py
-PRIVATE_SOURCES = tuple(madara_site.SITES)  # searched only from the vault's add dialog
+PRIVATE_SOURCES = tuple(madara_site.SITES)  # imports from these go to the private vault
+# Provider groups, searched separately: "public" lands in the library, "private" in the vault.
+GROUPS = {"public": ENABLED_FOR_SEARCH, "private": PRIVATE_SOURCES}
+
+
+def group_of(name: str) -> str:
+    return "private" if name in PRIVATE_SOURCES else "public"
 
 
 def list_providers() -> list[ComicSourceProvider]:
@@ -56,6 +62,7 @@ def diagnostics() -> list[dict]:
         health = p.health()
         out.append({
             "provider": p.name,
+            "group": group_of(p.name),
             "capabilities": {
                 "can_search": caps.can_search,
                 "can_read_pages": caps.can_read_pages,

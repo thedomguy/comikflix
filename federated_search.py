@@ -78,8 +78,8 @@ def search_all(
     if not query:
         return {"query": query, "providers_searched": [], "provider_errors": {}, "results": []}
 
-    if provider_names == ["private"]:  # the vault's add dialog: private sources only
-        provider_names = list(registry.PRIVATE_SOURCES)
+    if provider_names and len(provider_names) == 1 and provider_names[0] in registry.GROUPS:
+        provider_names = list(registry.GROUPS[provider_names[0]])  # a whole group: public | private
     names = provider_names or list(registry.ENABLED_FOR_SEARCH)
     to_search = []
     for n in names:
