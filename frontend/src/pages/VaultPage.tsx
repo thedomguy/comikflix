@@ -39,7 +39,7 @@ export default function VaultPage() {
           ))}
         </div>
       )}
-      {adding && <AddComicModal group="private" onClose={() => setAdding(false)} />}
+      {adding && <AddComicModal vault onClose={() => setAdding(false)} />}
     </main>
   );
 }
