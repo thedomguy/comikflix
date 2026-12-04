@@ -58,8 +58,8 @@ export interface FederatedSearchResult {
   results: FederatedCluster[];
 }
 
-/** GET /api/search/federated: every enabled provider, clustered by title/alt-title match.
- *  `providers: "private"` searches the private sources (the vault's add dialog) instead. */
+/** GET /api/search/federated: clustered by title/alt-title match. `providers` is a group
+ *  ("public": the library sources, the default; "private": the vault's) or a provider list. */
 export async function searchFederated(query: string, providers?: string): Promise<FederatedSearchResult> {
   const only = providers ? `&providers=${encodeURIComponent(providers)}` : "";
   return api<FederatedSearchResult>(`/api/search/federated?q=${encodeURIComponent(query)}${only}`);

@@ -6,6 +6,12 @@
 .ingest form .btn:disabled { opacity: .5; cursor: default; }
 
 /* Add-comic: "Paste a link" / "Search" tabs, and federated-search results */
+.ingest .ing-group { display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 12px; border-radius: 8px; background: var(--card); }
+.ingest .ing-group button {
+  min-height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--muted);
+  font-weight: 600; cursor: pointer;
+}
+.ingest .ing-group button.on { background: var(--fg); color: #111; }
 .ingest .tabs { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid #333; }
 .ingest .tabs button {
   background: none; border: none; color: var(--muted); padding: 8px 4px; margin-right: 14px;

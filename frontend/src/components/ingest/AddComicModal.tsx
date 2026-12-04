@@ -1,14 +1,17 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { chapterFromUrl, startIngest, watchJob, searchFederated, type FederatedCluster } from "../../lib/ingest";
 
-/** "Add a comic": either paste a slug/URL, or search every enabled provider by title and pick
- *  one. Both end the same way: start_chapter + import, with progress in the floating window
- *  ("Run in background" hands it to History).
- *
- *  `vault`: the Private page's version — imports go into the vault, and search asks the
- *  private sources (ManhwaClub, …) instead of the public ones. */
-export function AddComicModal({ onClose, vault = false }: { onClose: () => void; vault?: boolean }) {
+/** Provider groups, kept apart: "public" sources import into the library, "private" ones
+ *  (ManhwaClub, …) into the vault (More → Private). Same import either way. */
+export type ProviderGroup = "public" | "private";
+
+/** "Add a comic": either paste a slug/URL, or search one provider group by title and pick a
+ *  result. Both end the same way: start_chapter + import, with progress in the floating window
+ *  ("Run in background" hands it to History). The Private page opens it on the private group. */
+export function AddComicModal({ onClose, group: initialGroup = "public" }: { onClose: () => void; group?: ProviderGroup }) {
   const [tab, setTab] = useState<"url" | "search">("url");
+  const [group, setGroup] = useState<ProviderGroup>(initialGroup);
+  const vault = group === "private";
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -27,7 +30,14 @@ export function AddComicModal({ onClose, vault = false }: { onClose: () => void;
         <button className="close" onClick={onClose} aria-label="Close">
           ✕
         </button>
-        <h2 id="ing-title">{vault ? "Add to Private" : "Add a comic"}</h2>
+        <h2 id="ing-title">Add a comic</h2>
+        <div className="ing-group" role="radiogroup" aria-label="Sources">
+          {(["public", "private"] as const).map((g) => (
+            <button key={g} role="radio" aria-checked={group === g} className={group === g ? "on" : ""} onClick={() => setGroup(g)}>
+              {g === "public" ? "Library sources" : "Private sources"}
+            </button>
+          ))}
+        </div>
         <div className="tabs" role="tablist">
           <button role="tab" aria-selected={tab === "url"} className={tab === "url" ? "active" : ""} onClick={() => setTab("url")}>
             Paste a link
@@ -36,7 +46,7 @@ export function AddComicModal({ onClose, vault = false }: { onClose: () => void;
             Search
           </button>
         </div>
-        {tab === "url" ? <UrlForm onClose={onClose} vault={vault} /> : <SearchForm onClose={onClose} vault={vault} />}
+        {tab === "url" ? <UrlForm onClose={onClose} vault={vault} /> : <SearchForm key={group} onClose={onClose} vault={vault} />}
       </div>
     </div>
   );
@@ -82,7 +92,8 @@ function UrlForm({ onClose, vault }: { onClose: () => void; vault: boolean }) {
       ) : (
         <p className="hint">
           Reads the series info and indexes chapter page URLs from the start chapter onward (optionally up to a latest
-          chapter). Works with Asura Scans, mgeko.cc and MangaDex links. Chapters you already have are skipped.
+          chapter). Works with Asura Scans, mgeko.cc and MangaDex links. Chapters you already have are skipped. A
+          private-source link (ManhwaClub) still goes to Private.
         </p>
       )}
       <form onSubmit={submit} noValidate>
@@ -160,7 +171,7 @@ function SearchForm({ onClose, vault }: { onClose: () => void; vault: boolean })
     setBusy(true);
     setErr("");
     try {
-      const result = await searchFederated(q, vault ? "private" : undefined);
+      const result = await searchFederated(q, vault ? "private" : "public");
       setClusters(result.results);
       if (!result.results.length) setErr(`No provider returned a match for "${q}".`);
     } catch (e2) {
