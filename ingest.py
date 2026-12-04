@@ -74,7 +74,10 @@ def parse_slug(value: str) -> str:
     if mangadex.is_mangadex(value):
         return mangadex.parse_slug(value)
     if "/" in value:
-        parts = urlparse(value if "//" in value else "//" + value).path.strip("/").split("/")
+        url = urlparse(value if "//" in value else "//" + value)
+        if url.hostname and "asura" not in url.hostname.lower():
+            raise ValueError(f"{url.hostname} isn't a supported site (Asura Scans, mgeko, MangaDex or ManhwaClub)")
+        parts = url.path.strip("/").split("/")
         if "comics" in parts and parts.index("comics") + 1 < len(parts):
             value = parts[parts.index("comics") + 1]
     value = value.lower()
@@ -606,7 +609,8 @@ class IngestManager:
         Pass `info` (from fetch_series_info / sync_series_metadata) to skip a second series-page
         fetch — used by auto-check after it already refreshed metadata.
         """
-        slug = parse_slug(slug)
+        # Private: only private sources, so a bare name is looked up there, never on Asura.
+        slug = madara.resolve_private(slug) if private else parse_slug(slug)
         try:
             start = float(start_chapter)
         except (TypeError, ValueError) as e:

@@ -84,6 +84,28 @@ def parse_slug(value: str) -> str:
     return f"{site}-{slug}"
 
 
+def resolve_private(value: str) -> str:
+    """What the Private add dialog was given -> a private-source slug. Links and stored slugs
+    must be from a private source; a bare name ("rooftop-sex-king") is looked up on each site."""
+    value = value.strip()
+    if is_madara(value):
+        return parse_slug(value)
+    name = value.lower()
+    if "/" in name or "." in name or not SLUG_RE.match(name):
+        names = ", ".join(n for n, _ in SITES.values())
+        raise ValueError(f"Private only adds from private sources: paste a {names} link")
+    if len(SITES) == 1:
+        return f"{next(iter(SITES))}-{name}"
+    for site in SITES:
+        slug = f"{site}-{name}"
+        try:
+            if '<div class="post-title">' in _fetch(series_url(slug), timeout=15):
+                return slug
+        except Exception:
+            continue
+    raise ValueError(f"No private source has a series called {name!r}")
+
+
 def chapter_from_url(value: str) -> str | None:
     """The chapter number a pasted chapter link points at (…/chapter-76/ -> "76"), if any."""
     m = re.search(r"/chapter-(\d+)(?:[-.](\d+))?/?(?:[?#]|$)", value or "")
@@ -200,7 +222,8 @@ def fetch_series_info(slug: str) -> dict:
     listing = _fetch(url + "ajax/chapters/", data={})
 
     chapters, seen = [], set()
-    for href, label, date in CHAPTER_ITEM_RE.findall(listing):
+    items = CHAPTER_ITEM_RE.findall(listing)
+    for href, label, date in items:
         number = _number(_text(label))
         if number is None or number in seen:
             continue
@@ -213,7 +236,9 @@ def fetch_series_info(slug: str) -> dict:
             "locked": False,
         })
     if not chapters:
-        raise RuntimeError("series has no translated chapters yet")
+        site = SITES[_split(slug)[0]][0]
+        raise RuntimeError(f"{site} only has raw (untranslated) chapters of this so far" if items
+                           else f"{site} has no chapters of this series yet")
     chapters.sort(key=lambda c: float(c["number"]))
 
     cover = re.search(r'<meta property="og:image" content="([^"]+)"', page)
